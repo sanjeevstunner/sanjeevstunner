@@ -472,23 +472,7 @@ jobs:
           begin
             system('git', 'config', '--global', 'user.email', 'action@github.com', exception: true)
             system('git', 'config', '--global', 'user.name', 'GitHub Action', exception: true)
-            changed_paths = [
-              'README.md',
-              'chess_games/last_mover.txt',
-              'chess_games/recent_moves.txt',
-              'chess_games/leaderboard.txt'
-            ]
-            if File.exist?(GAME_DATA_PATH) ||
-               system('git', 'ls-files', '--error-unmatch', GAME_DATA_PATH, out: File::NULL, err: File::NULL)
-              changed_paths << GAME_DATA_PATH
-            end
-            system(
-              'git',
-              'add',
-              '--',
-              *changed_paths,
-              exception: true
-            )
+            system('git', 'add', '-A', '--', 'README.md', 'chess_games', exception: true)
             commit_message = if CHESS_GAME_CMD == 'move'
                               "#{ENV.fetch('EVENT_USER_LOGIN')} move #{CHESS_USER_MOVE}"
                             else
