@@ -23,6 +23,11 @@ jobs:
       with:
         fetch-depth: 0
 
+    - name: Fetch chess.com boards and pieces
+      run: |
+        git clone --depth 1 https://github.com/GiorgioMegrelli/chess.com-boards-and-pieces.git /tmp/themes
+        pip install -q pillow
+
     - uses: ruby/setup-ruby@v1
       with:
         ruby-version: 3.3
@@ -75,6 +80,16 @@ jobs:
             'eyes'
           )
 
+          require 'json'
+          require 'fileutils'
+          THEME_SRC = '/tmp/themes'
+          THEME_CFG = JSON.parse(File.read("#{THEME_SRC}/default-config.json"))
+          BOARDS = Dir["#{THEME_SRC}/boards/*"].map { |f| File.basename(f, '.*') }.sort
+          PIECE_SETS = Dir["#{THEME_SRC}/pieces/*"].select { |f| File.directory?(f) }.map { |f| File.basename(f) }.sort
+          DEFAULT_BOARD = '9rdwe'
+          DEFAULT_PIECES = 'ejgfv'
+          theme_label = lambda { |kind, id| THEME_CFG.dig(kind, 'collections', id, 'readable_name') || id }
+
           # Parse the issue title.
           begin
               title = ENV.fetch('EVENT_ISSUE_TITLE')
@@ -87,6 +102,12 @@ jobs:
                 CHESS_GAME_NUM  = match[2]
                 CHESS_GAME_CMD  = 'move'
                 CHESS_USER_MOVE = match[1]
+              elsif (match = title.match(/\Achess\|(board|pieces)\|([a-z0-9_]+)\z/)) &&
+                    (match[1] == 'board' ? BOARDS : PIECE_SETS).include?(match[2])
+                CHESS_GAME_NUM  = ENV.fetch('EVENT_ISSUE_NUMBER')
+                CHESS_GAME_CMD  = 'theme'
+                CHESS_USER_MOVE = ''
+                File.write("chess_games/#{match[1]}.txt", match[2])
               else
                 raise StandardError, 'invalid chess issue title'
               end
@@ -289,7 +310,7 @@ jobs:
           # combine squares with where they can MOVE to
           next_move_combos = squares.map { |from| { from: from, to: squares } }
 
-          fake_game = if CHESS_GAME_CMD == 'move'
+          fake_game = if game.moves.length > 0
                         File.write TMP_FILENAME, game.pgn.to_s
                         Chess::Game.load_pgn TMP_FILENAME
                       else
@@ -301,7 +322,7 @@ jobs:
           next_move_combos.each do |square|
             square[:to].each do |to|
               move_command = "#{square[:from]}#{to}"
-              fake_game_tmp = if CHESS_GAME_CMD == 'move'
+              fake_game_tmp = if game.moves.length > 0
                                 File.write TMP_FILENAME, fake_game.pgn.to_s
                                 Chess::Game.load_pgn TMP_FILENAME
                               else
@@ -366,17 +387,26 @@ jobs:
 
           new_readme.concat "|   | A | B | C | D | E | F | G | H |\n"
           new_readme.concat "| - | - | - | - | - | - | - | - | - |\n"
-          (1..8).to_a.reverse.each_with_index do |row|
-            a = "![](https://raw.githubusercontent.com/#{ENV.fetch('REPOSITORY')}/#{ENV.fetch('BRANCH')}/chess_images/#{(game.board[board[:"#{row}"][:a]] || 'blank').to_s}.png)"
-            b = "![](https://raw.githubusercontent.com/#{ENV.fetch('REPOSITORY')}/#{ENV.fetch('BRANCH')}/chess_images/#{(game.board[board[:"#{row}"][:b]] || 'blank').to_s}.png)"
-            c = "![](https://raw.githubusercontent.com/#{ENV.fetch('REPOSITORY')}/#{ENV.fetch('BRANCH')}/chess_images/#{(game.board[board[:"#{row}"][:c]] || 'blank').to_s}.png)"
-            d = "![](https://raw.githubusercontent.com/#{ENV.fetch('REPOSITORY')}/#{ENV.fetch('BRANCH')}/chess_images/#{(game.board[board[:"#{row}"][:d]] || 'blank').to_s}.png)"
-            e = "![](https://raw.githubusercontent.com/#{ENV.fetch('REPOSITORY')}/#{ENV.fetch('BRANCH')}/chess_images/#{(game.board[board[:"#{row}"][:e]] || 'blank').to_s}.png)"
-            f = "![](https://raw.githubusercontent.com/#{ENV.fetch('REPOSITORY')}/#{ENV.fetch('BRANCH')}/chess_images/#{(game.board[board[:"#{row}"][:f]] || 'blank').to_s}.png)"
-            g = "![](https://raw.githubusercontent.com/#{ENV.fetch('REPOSITORY')}/#{ENV.fetch('BRANCH')}/chess_images/#{(game.board[board[:"#{row}"][:g]] || 'blank').to_s}.png)"
-            h = "![](https://raw.githubusercontent.com/#{ENV.fetch('REPOSITORY')}/#{ENV.fetch('BRANCH')}/chess_images/#{(game.board[board[:"#{row}"][:h]] || 'blank').to_s}.png)"
-
-            new_readme.concat "| #{row} | #{a} | #{b} | #{c} | #{d} | #{e} | #{f} | #{g} | #{h} |\n"
+          board_id = (File.read('chess_games/board.txt').strip rescue DEFAULT_BOARD)
+          board_id = DEFAULT_BOARD unless BOARDS.include?(board_id)
+          pieces_id = (File.read('chess_games/pieces.txt').strip rescue DEFAULT_PIECES)
+          pieces_id = DEFAULT_PIECES unless PIECE_SETS.include?(pieces_id)
+          # One tile folder per board+pieces pair; the new URL also sidesteps GitHub's image cache.
+          theme_dir = "#{board_id}__#{pieces_id}"
+          unless Dir.exist?("chess_images/themes/#{theme_dir}")
+            system('python3', 'scripts/gen_tiles.py', THEME_SRC, board_id, pieces_id, "chess_images/themes/#{theme_dir}", exception: true)
+          end
+          Dir['chess_images/themes/*'].each { |d| FileUtils.rm_rf(d) unless File.basename(d) == theme_dir }
+          tile_base = "https://raw.githubusercontent.com/#{ENV.fetch('REPOSITORY')}/#{ENV.fetch('BRANCH')}/chess_images/themes/#{theme_dir}"
+          # gem piece letters: uppercase = white, lowercase = black
+          tile = lambda do |row, col|
+            piece = game.board[board[:"#{row}"][col]]&.to_s
+            name = piece ? "#{piece == piece.upcase ? 'w' : 'b'}#{piece.downcase}" : 'blank'
+            shade = (row + col.to_s.ord - 'a'.ord).odd? ? 'd' : 'l' # a1 is dark
+            "![](#{tile_base}/#{shade}-#{name}.png)"
+          end
+          (1..8).to_a.reverse.each do |row|
+            new_readme.concat "| #{row} | #{%i[a b c d e f g h].map { |col| tile.call(row, col) }.join(' | ')} |\n"
           end
 
           if game.over?
@@ -398,6 +428,14 @@ jobs:
               new_readme.concat "| **#{move[:from].upcase}** | #{move[:to].map{|a| "[#{a.upcase}](https://github.com/#{ENV.fetch('REPOSITORY')}/issues/new?title=chess%7Cmove%7C#{move[:from]}#{a}%7C#{CHESS_GAME_NUM}&body=Just+push+%27Submit+new+issue%27.+You+don%27t+need+to+do+anything+else.)"}.join(' , ')} |\n"
             end
           end
+
+          theme_row = lambda do |kind, ids, current|
+            ids.map do |id|
+              label = theme_label.call(kind == 'board' ? 'boards' : 'pieces', id)
+              id == current ? "**#{label}**" : "[#{label}](https://github.com/#{ENV.fetch('REPOSITORY')}/issues/new?title=chess%7C#{kind}%7C#{id}&body=Just+push+%27Submit+new+issue%27.+You+don%27t+need+to+do+anything+else.)"
+            end.join(' · ')
+          end
+          new_readme.concat "\n<details><summary><b>Themes</b> — change the board and pieces</summary>\n\n**Board:** #{theme_row.call('board', BOARDS, board_id)}\n\n**Pieces:** #{theme_row.call('pieces', PIECE_SETS, pieces_id)}\n\n</details>\n"
 
           new_readme.concat <<~HTML
 
@@ -472,7 +510,7 @@ jobs:
           begin
             system('git', 'config', '--global', 'user.email', 'action@github.com', exception: true)
             system('git', 'config', '--global', 'user.name', 'GitHub Action', exception: true)
-            system('git', 'add', '-A', '--', 'README.md', 'chess_games', exception: true)
+            system('git', 'add', '-A', '--', 'README.md', 'chess_games', 'chess_images/themes', exception: true)
             commit_message = if CHESS_GAME_CMD == 'move'
                               "#{ENV.fetch('EVENT_USER_LOGIN')} move #{CHESS_USER_MOVE}"
                             else
