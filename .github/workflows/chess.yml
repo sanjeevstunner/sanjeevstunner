@@ -108,6 +108,11 @@ jobs:
                 CHESS_GAME_CMD  = 'theme'
                 CHESS_USER_MOVE = ''
                 File.write("chess_games/#{match[1]}.txt", match[2])
+              elsif title == 'chess|theme|original'
+                CHESS_GAME_NUM  = ENV.fetch('EVENT_ISSUE_NUMBER')
+                CHESS_GAME_CMD  = 'theme'
+                CHESS_USER_MOVE = ''
+                File.write('chess_games/board.txt', 'original')
               else
                 raise StandardError, 'invalid chess issue title'
               end
@@ -388,18 +393,24 @@ jobs:
           new_readme.concat "|   | A | B | C | D | E | F | G | H |\n"
           new_readme.concat "| - | - | - | - | - | - | - | - | - |\n"
           board_id = (File.read('chess_games/board.txt').strip rescue DEFAULT_BOARD)
-          board_id = DEFAULT_BOARD unless BOARDS.include?(board_id)
+          original = board_id == 'original' # the pre-chess.com look: plain squares, chess_images/<piece>.png
+          board_id = DEFAULT_BOARD unless original || BOARDS.include?(board_id)
           pieces_id = (File.read('chess_games/pieces.txt').strip rescue DEFAULT_PIECES)
           pieces_id = DEFAULT_PIECES unless PIECE_SETS.include?(pieces_id)
           # One tile folder per board+pieces pair; the new URL also sidesteps GitHub's image cache.
           theme_dir = "#{board_id}__#{pieces_id}"
-          unless Dir.exist?("chess_images/themes/#{theme_dir}")
+          theme_dir = 'original' if original
+          unless original || Dir.exist?("chess_images/themes/#{theme_dir}")
             system('python3', 'scripts/gen_tiles.py', THEME_SRC, board_id, pieces_id, "chess_images/themes/#{theme_dir}", exception: true)
           end
           Dir['chess_images/themes/*'].each { |d| FileUtils.rm_rf(d) unless File.basename(d) == theme_dir }
           tile_base = "https://raw.githubusercontent.com/#{ENV.fetch('REPOSITORY')}/#{ENV.fetch('BRANCH')}/chess_images/themes/#{theme_dir}"
           # gem piece letters: uppercase = white, lowercase = black
           tile = lambda do |row, col|
+            if original
+              piece = game.board[board[:"#{row}"][col]]
+              return "![](https://raw.githubusercontent.com/#{ENV.fetch('REPOSITORY')}/#{ENV.fetch('BRANCH')}/chess_images/#{(piece || 'blank').to_s}.png)"
+            end
             piece = game.board[board[:"#{row}"][col]]&.to_s
             name = piece ? "#{piece == piece.upcase ? 'w' : 'b'}#{piece.downcase}" : 'blank'
             shade = (row + col.to_s.ord - 'a'.ord).odd? ? 'd' : 'l' # a1 is dark
@@ -435,7 +446,7 @@ jobs:
               id == current ? "**#{label}**" : "[#{label}](https://github.com/#{ENV.fetch('REPOSITORY')}/issues/new?title=chess%7C#{kind}%7C#{id}&body=Just+push+%27Submit+new+issue%27.+You+don%27t+need+to+do+anything+else.)"
             end.join(' · ')
           end
-          new_readme.concat "\n<details><summary><b>Themes</b> — change the board and pieces</summary>\n\n**Board:** #{theme_row.call('board', BOARDS, board_id)}\n\n**Pieces:** #{theme_row.call('pieces', PIECE_SETS, pieces_id)}\n\n</details>\n"
+          new_readme.concat "\n<details><summary><b>Themes</b> — change the board and pieces</summary>\n\n[#{original ? '**Original**' : 'Original'}](https://github.com/#{ENV.fetch('REPOSITORY')}/issues/new?title=chess%7Ctheme%7Coriginal&body=Just+push+%27Submit+new+issue%27.+You+don%27t+need+to+do+anything+else.)\n\n**Board:** #{theme_row.call('board', BOARDS, board_id)}\n\n**Pieces:** #{theme_row.call('pieces', PIECE_SETS, pieces_id)}\n\n</details>\n"
 
           new_readme.concat <<~HTML
 
