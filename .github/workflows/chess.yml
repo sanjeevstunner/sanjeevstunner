@@ -108,6 +108,8 @@ jobs:
                 CHESS_GAME_CMD  = 'theme'
                 CHESS_USER_MOVE = ''
                 File.write("chess_games/#{match[1]}.txt", match[2])
+                # leaving Original: picking pieces must not leave the board stuck on 'original'
+                File.write('chess_games/board.txt', DEFAULT_BOARD) if match[1] == 'pieces' && (File.read('chess_games/board.txt').strip rescue '') == 'original'
               elsif title == 'chess|theme|original'
                 CHESS_GAME_NUM  = ENV.fetch('EVENT_ISSUE_NUMBER')
                 CHESS_GAME_CMD  = 'theme'
@@ -446,7 +448,7 @@ jobs:
               id == current ? "**#{label}**" : "[#{label}](https://github.com/#{ENV.fetch('REPOSITORY')}/issues/new?title=chess%7C#{kind}%7C#{id}&body=Just+push+%27Submit+new+issue%27.+You+don%27t+need+to+do+anything+else.)"
             end.join(' · ')
           end
-          new_readme.concat "\n<details><summary><b>Themes</b> — change the board and pieces</summary>\n\n[#{original ? '**Original**' : 'Original'}](https://github.com/#{ENV.fetch('REPOSITORY')}/issues/new?title=chess%7Ctheme%7Coriginal&body=Just+push+%27Submit+new+issue%27.+You+don%27t+need+to+do+anything+else.)\n\n**Board:** #{theme_row.call('board', BOARDS, board_id)}\n\n**Pieces:** #{theme_row.call('pieces', PIECE_SETS, pieces_id)}\n\n</details>\n"
+          new_readme.concat "\n<details><summary><b>Themes</b> — change the board and pieces</summary>\n\n[#{original ? '**Original**' : 'Original'}](https://github.com/#{ENV.fetch('REPOSITORY')}/issues/new?title=chess%7Ctheme%7Coriginal&body=Just+push+%27Submit+new+issue%27.+You+don%27t+need+to+do+anything+else.)\n\n**Board:** #{theme_row.call('board', BOARDS, board_id)}\n\n**Pieces:** #{theme_row.call('pieces', PIECE_SETS, original ? nil : pieces_id)}\n\n</details>\n"
 
           new_readme.concat <<~HTML
 
