@@ -108,8 +108,6 @@ jobs:
                 CHESS_GAME_CMD  = 'theme'
                 CHESS_USER_MOVE = ''
                 File.write("chess_games/#{match[1]}.txt", match[2])
-                # leaving Original: picking pieces must not leave the board stuck on 'original'
-                File.write('chess_games/board.txt', DEFAULT_BOARD) if match[1] == 'pieces' && (File.read('chess_games/board.txt').strip rescue '') == 'original'
               elsif title == 'chess|theme|original'
                 CHESS_GAME_NUM  = ENV.fetch('EVENT_ISSUE_NUMBER')
                 CHESS_GAME_CMD  = 'theme'
