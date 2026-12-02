@@ -8,6 +8,8 @@ Hi, I'm Sanjeev
 
 \> Before any of that, I maintained Android custom ROMs and kernels and ran their community. That's where I learned to ship on a schedule and stay accountable for what I release.
 
+\> I play chess, watch movies, spend time with my friends, if not, overthink in my leisure. 
+
 \> Open to remote, hybrid and relocation. Find me on [LinkedIn](https://linkedin.com/in/sanjeevstunner).
 
 ---
@@ -16,7 +18,7 @@ Hi, I'm Sanjeev
 
 <!-- CHESS:START -->
 
-## sanjeevstunner's Community Chess Tournament
+## Sanjeev's Community Chess Tournament
 
 **Game is in progress.** This is open to ANYONE to play the next move. That's the point. :wave:  It's your turn! Move a black (solid) piece.
 
